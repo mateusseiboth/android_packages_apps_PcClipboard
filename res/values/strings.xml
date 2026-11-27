@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clipboard</string>
+    <string name="panel_title">Clipboard</string>
+    <string name="clear_all">Clear all</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="remove">Remove</string>
+    <string name="empty_title">Nothing copied yet</string>
+    <string name="empty_hint">Copy a text or an image and it shows up here.</string>
+    <string name="copied">Copied. Paste it with Ctrl+V.</string>
+    <string name="history_size">History size</string>
+    <string name="history_size_hint">Older items are removed when the history is full.</string>
+    <string name="history_size_items">%1$d items</string>
+    <string name="image">Image</string>
+</resources>

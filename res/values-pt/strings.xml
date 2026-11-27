@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Área de transferência</string>
+    <string name="panel_title">Área de transferência</string>
+    <string name="clear_all">Limpar tudo</string>
+    <string name="settings">Configurações</string>
+    <string name="back">Voltar</string>
+    <string name="remove">Remover</string>
+    <string name="empty_title">Nada copiado ainda</string>
+    <string name="empty_hint">Copie um texto ou uma imagem e ele aparece aqui.</string>
+    <string name="copied">Copiado. Cole com Ctrl+V.</string>
+    <string name="history_size">Tamanho do histórico</string>
+    <string name="history_size_hint">Os itens mais antigos saem quando o histórico enche.</string>
+    <string name="history_size_items">%1$d itens</string>
+    <string name="image">Imagem</string>
+</resources>

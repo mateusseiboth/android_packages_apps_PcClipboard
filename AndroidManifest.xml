@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lineageos.pcclipboard">
+
+    <!-- Every copy, while another app is in front (the service is bound by SystemUI). -->
+    <uses-permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND" />
+    <!-- No "PcClipboard pasted from your clipboard" toast on every copy. -->
+    <uses-permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:allowBackup="false"
+        android:theme="@style/Theme.PcClipboard">
+
+        <!-- SystemUI binds it in the person's user for as long as the desktop status bar shows. -->
+        <service
+            android:name=".ClipboardHistoryService"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS" />
+
+        <!-- The panel under the status bar's clipboard button. -->
+        <activity
+            android:name=".PanelActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:theme="@style/Theme.PcClipboard.Panel"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
+
+        <!-- Images copied back to the clipboard: other apps read them through it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="org.lineageos.pcclipboard.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

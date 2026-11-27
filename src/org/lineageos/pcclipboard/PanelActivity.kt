@@ -1,0 +1,74 @@
+package org.lineageos.pcclipboard
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.lineageos.pcclipboard.ui.PanelScreen
+import org.lineageos.pcclipboard.ui.PcClipboardTheme
+
+/** The history under the status bar's clipboard button, at the top end of the screen. */
+class PanelActivity : ComponentActivity() {
+    private val store by lazy { HistoryStore.get(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        placeUnderStatusBar()
+        setContent {
+            PcClipboardTheme {
+                PanelScreen(
+                    store = store,
+                    onCopy = ::copyAndClose,
+                    onRemove = { id -> lifecycleScope.launch { store.remove(id) } },
+                    onClear = { lifecycleScope.launch { store.clear() } },
+                    onLimitChange = { limit -> lifecycleScope.launch { store.setLimit(limit) } },
+                )
+            }
+        }
+    }
+
+    /**
+     * Like the other status bar panels, it closes when something else gets the focus. A little
+     * later: when that click was on the clipboard button, the button's start arrives meanwhile
+     * ([onNewIntent]) and closes the panel instead of opening it again.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) window.decorView.postDelayed(::finish, CLOSE_DELAY_MS)
+    }
+
+    /** The clipboard button again while the panel shows: it closes, as a toggle. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        finish()
+    }
+
+    private fun copyAndClose(entry: ClipEntry) {
+        ClipCopier.copy(this, entry)
+        Toast.makeText(applicationContext, R.string.copied, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private companion object {
+        const val CLOSE_DELAY_MS = 300L
+    }
+
+    private fun placeUnderStatusBar() {
+        val density = resources.displayMetrics.density
+        val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val statusBar = if (statusBarId != 0) resources.getDimensionPixelSize(statusBarId) else 0
+        window.setGravity(Gravity.TOP or Gravity.END)
+        window.attributes =
+            window.attributes.apply {
+                x = (8 * density).toInt()
+                y = statusBar + (8 * density).toInt()
+                width = (400 * density).toInt()
+                height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+    }
+}

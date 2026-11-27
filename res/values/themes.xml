@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PcClipboard" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!-- A floating panel under the status bar: no caption, closes on a click outside. -->
+    <style name="Theme.PcClipboard.Panel" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+
+    <color name="icon_background">#FF3B4A8C</color>
+    <color name="icon_foreground">#FFFFFFFF</color>
+</resources>
