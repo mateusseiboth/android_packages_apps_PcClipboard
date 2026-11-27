@@ -27,6 +27,7 @@ class PanelActivity : ComponentActivity() {
                     onRemove = { id -> lifecycleScope.launch { store.remove(id) } },
                     onClear = { lifecycleScope.launch { store.clear() } },
                     onLimitChange = { limit -> lifecycleScope.launch { store.setLimit(limit) } },
+                    isFillingWindow = isInMultiWindowMode,
                 )
             }
         }
@@ -58,7 +59,19 @@ class PanelActivity : ComponentActivity() {
         const val CLOSE_DELAY_MS = 300L
     }
 
+    /**
+     * On the desktop the status bar opens the panel as a window already under its button
+     * (ClipboardHistoryChip gives its bounds), and the panel fills it. Elsewhere it places itself at
+     * the top end, under the status bar.
+     */
     private fun placeUnderStatusBar() {
+        if (isInMultiWindowMode) {
+            window.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
+            return
+        }
         val density = resources.displayMetrics.density
         val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
         val statusBar = if (statusBarId != 0) resources.getDimensionPixelSize(statusBarId) else 0
