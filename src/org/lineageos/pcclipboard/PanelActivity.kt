@@ -55,8 +55,14 @@ class PanelActivity : ComponentActivity() {
         finish()
     }
 
-    private companion object {
-        const val CLOSE_DELAY_MS = 300L
+    companion object {
+        private const val CLOSE_DELAY_MS = 300L
+        private const val MARGIN_DP = 8
+        private const val WIDTH_DP = 400
+
+        /** The clipboard button's right edge and the status bar's bottom (SystemUI's ClipboardHistoryChip). */
+        const val EXTRA_ANCHOR_RIGHT = "anchor_right"
+        const val EXTRA_ANCHOR_BOTTOM = "anchor_bottom"
     }
 
     /**
@@ -72,15 +78,22 @@ class PanelActivity : ComponentActivity() {
             )
             return
         }
-        val density = resources.displayMetrics.density
-        val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        val statusBar = if (statusBarId != 0) resources.getDimensionPixelSize(statusBarId) else 0
-        window.setGravity(Gravity.TOP or Gravity.END)
+        val metrics = resources.displayMetrics
+        val margin = (MARGIN_DP * metrics.density).toInt()
+        val width = (WIDTH_DP * metrics.density).toInt()
+        // The status bar's button gives its right edge and the bar's bottom, in display pixels; without
+        // them (started some other way) the panel goes to the top end.
+        val anchorRight = intent.getIntExtra(EXTRA_ANCHOR_RIGHT, metrics.widthPixels - margin)
+        val anchorBottom = intent.getIntExtra(EXTRA_ANCHOR_BOTTOM, 0)
+        window.setGravity(Gravity.TOP or Gravity.START)
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
         window.attributes =
             window.attributes.apply {
-                x = (8 * density).toInt()
-                y = statusBar + (8 * density).toInt()
-                width = (400 * density).toInt()
+                // Display coordinates: the window manager does not push it below the system bars.
+                fitInsetsTypes = 0
+                x = (anchorRight - width).coerceIn(margin, maxOf(margin, metrics.widthPixels - width - margin))
+                y = anchorBottom + margin / 2
+                this.width = width
                 height = WindowManager.LayoutParams.WRAP_CONTENT
             }
     }
