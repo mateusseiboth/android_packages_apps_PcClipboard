@@ -44,6 +44,11 @@ build's framework jars, without a full build.
 - Files other than images are kept as their text or link, not as files.
 - Pasting into the app in front after a click (instead of copying) is not done.
 
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 Mateus Seiboth. Third-party code keeps its own
+license (see Credits).
+
 ## Credits
 
 - [LineageOS](https://lineageos.org) ([GitHub](https://github.com/LineageOS)): the base system and build this is part of.
