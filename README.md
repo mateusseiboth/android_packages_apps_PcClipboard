@@ -3,6 +3,8 @@
 The clipboard history of LineageOS for PCs: texts, images and links copied recently, one click away
 from the desktop status bar.
 
+![The clipboard history open from the status bar.](docs/screenshots/01-clipboard.png)
+
 ## Usage
 
 - The clipboard button sits in the status bar, left of the status icons (Ethernet, Wi-Fi, battery).
