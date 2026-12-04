@@ -12,13 +12,13 @@ import kotlinx.coroutines.launch
 import org.lineageos.pcclipboard.ui.PanelScreen
 import org.lineageos.pcclipboard.ui.PcClipboardTheme
 
-/** The history under the status bar's clipboard button, at the top end of the screen. */
+/** The history next to the status bar's clipboard button: under it, or above it with the single bar at the bottom. */
 class PanelActivity : ComponentActivity() {
     private val store by lazy { HistoryStore.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        placeUnderStatusBar()
+        placeByStatusBarButton()
         setContent {
             PcClipboardTheme {
                 PanelScreen(
@@ -60,17 +60,22 @@ class PanelActivity : ComponentActivity() {
         private const val MARGIN_DP = 8
         private const val WIDTH_DP = 400
 
-        /** The clipboard button's right edge and the status bar's bottom (SystemUI's ClipboardHistoryChip). */
+        /**
+         * The clipboard button's right edge, and the status bar's bottom or, for the single bar at the
+         * bottom of the screen, its top (SystemUI's ClipboardHistoryChip), in screen pixels.
+         */
         const val EXTRA_ANCHOR_RIGHT = "anchor_right"
         const val EXTRA_ANCHOR_BOTTOM = "anchor_bottom"
+        const val EXTRA_ANCHOR_TOP = "anchor_top"
     }
 
     /**
      * On the desktop the status bar opens the panel as a window already under its button
      * (ClipboardHistoryChip gives its bounds), and the panel fills it. Elsewhere it places itself at
-     * the top end, under the status bar.
+     * the button: under the status bar, or above the single bar (#124). Started some other way, at the
+     * top end.
      */
-    private fun placeUnderStatusBar() {
+    private fun placeByStatusBarButton() {
         if (isInMultiWindowMode) {
             window.setLayout(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -85,14 +90,18 @@ class PanelActivity : ComponentActivity() {
         // them (started some other way) the panel goes to the top end.
         val anchorRight = intent.getIntExtra(EXTRA_ANCHOR_RIGHT, metrics.widthPixels - margin)
         val anchorBottom = intent.getIntExtra(EXTRA_ANCHOR_BOTTOM, 0)
-        window.setGravity(Gravity.TOP or Gravity.START)
+        val anchorTop = intent.getIntExtra(EXTRA_ANCHOR_TOP, -1)
+        val isAboveBar = anchorTop >= 0
+        // With BOTTOM gravity, y is the distance from the screen's bottom edge.
+        val screenHeight = windowManager.maximumWindowMetrics.bounds.height()
+        window.setGravity((if (isAboveBar) Gravity.BOTTOM else Gravity.TOP) or Gravity.START)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
         window.attributes =
             window.attributes.apply {
                 // Display coordinates: the window manager does not push it below the system bars.
                 fitInsetsTypes = 0
                 x = (anchorRight - width).coerceIn(margin, maxOf(margin, metrics.widthPixels - width - margin))
-                y = anchorBottom + margin / 2
+                y = if (isAboveBar) screenHeight - anchorTop + margin / 2 else anchorBottom + margin / 2
                 this.width = width
                 height = WindowManager.LayoutParams.WRAP_CONTENT
             }
