@@ -1,6 +1,9 @@
 package org.lineageos.pcclipboard
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
@@ -18,6 +21,10 @@ class PanelActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // No transition in or out: the system bars redrew with each one.
+        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        registerReceiver(closeReceiver, IntentFilter(ACTION_CLOSE_PANEL), STATUS_BAR_SERVICE, null, RECEIVER_EXPORTED)
         placeByStatusBarButton()
         setContent {
             PcClipboardTheme {
@@ -31,6 +38,20 @@ class PanelActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** The status bar's button while the panel shows: closes it, and answers so the button does not open it again. */
+    private val closeReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                resultCode = RESULT_OK
+                finish()
+            }
+        }
+
+    override fun onDestroy() {
+        unregisterReceiver(closeReceiver)
+        super.onDestroy()
     }
 
     /**
@@ -67,6 +88,8 @@ class PanelActivity : ComponentActivity() {
         const val EXTRA_ANCHOR_RIGHT = "anchor_right"
         const val EXTRA_ANCHOR_BOTTOM = "anchor_bottom"
         const val EXTRA_ANCHOR_TOP = "anchor_top"
+        const val ACTION_CLOSE_PANEL = "org.lineageos.pcclipboard.action.CLOSE_PANEL"
+        private const val STATUS_BAR_SERVICE = "android.permission.STATUS_BAR_SERVICE"
     }
 
     /**
