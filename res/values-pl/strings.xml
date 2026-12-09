@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<resources>
+  <string name="app_name">Schowek</string>
+  <string name="panel_title">Schowek</string>
+  <string name="clear_all">Wyczyść wszystko</string>
+  <string name="settings">Ustawienia</string>
+  <string name="back">Wstecz</string>
+  <string name="remove">Usuń</string>
+  <string name="empty_title">Schowek jest pusty</string>
+  <string name="empty_hint">Skopiuj tekst lub obraz, a pojawi się tutaj.</string>
+  <string name="copied">Skopiowano. Wklej za pomocą Ctrl+V.</string>
+  <string name="history_size">Rozmiar historii</string>
+  <string name="history_size_hint">Starsze elementy są usuwane, gdy historia jest pełna.</string>
+  <string name="history_size_items">Liczba pozycji: %1$d</string>
+  <string name="image">Obraz</string>
+</resources>
