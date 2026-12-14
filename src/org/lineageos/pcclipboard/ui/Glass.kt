@@ -105,9 +105,13 @@ fun Modifier.glass(color: Color, cornerRadius: Dp): Modifier {
     }
 }
 
-/** The blur region of the panel, made once its window has a view root. */
+/**
+ * The blur region of the panel. It is made as soon as the window has a view root, before the
+ * panel's first frame: a blur region reaches the screen only from the frame after the one that
+ * made it, so one made while drawing left the panel's first frame unblurred (a flat flash).
+ */
 private class GlassBlur(private val view: View) {
-    private var drawable: BackgroundBlurDrawable? = null
+    private var drawable: BackgroundBlurDrawable? = view.viewRootImpl?.createBackgroundBlurDrawable()
 
     fun draw(canvas: Canvas, width: Int, height: Int, cornerRadius: Float, blurPx: Int) {
         val blur = drawable ?: view.viewRootImpl?.createBackgroundBlurDrawable()?.also { drawable = it }
