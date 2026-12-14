@@ -33,7 +33,10 @@ from the desktop status bar.
 - **Copy back.** Texts go back as plain text; images as a `content://` link from the app's
   `FileProvider`, which the clipboard lets the pasting app read.
 - **Panel.** A floating window (dialog theme, no caption) at the top end of the screen, under the status
-  bar, in the system's wallpaper colors (Material 3, Compose).
+  bar, in the system's wallpaper colors (Material 3, Compose). With Transparency and blur on (Settings >
+  System > Taskbar, `pc_ui_blur`) it is frosted like the PC's shade panels: the palette's secondary tone,
+  translucent, with only the screen behind the panel blurred (`ui/Glass.kt`, a blur region of the window).
+  Reduce blur effects, battery saver and the thermal state turn it back to the solid panel.
 
 ## Tests
 
