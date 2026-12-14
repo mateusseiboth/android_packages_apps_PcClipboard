@@ -3,8 +3,10 @@ package org.lineageos.pcclipboard.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,11 @@ import org.lineageos.pcclipboard.R
 /** Thumbnails are decoded about this wide, in pixels. */
 private const val THUMBNAIL_WIDTH = 720
 
+private val PANEL_CORNER_RADIUS = 20.dp
+
+/** The cards on the frosted panel: the text color, see through, as the pills on SystemUI's frosted bars. */
+private const val GLASS_CARD_ALPHA = 0x14 / 255f
+
 @Composable
 fun PanelScreen(
     store: HistoryStore,
@@ -65,14 +74,25 @@ fun PanelScreen(
     val entries by store.entries.collectAsStateWithLifecycle()
     val limit by store.limit.collectAsStateWithLifecycle()
     var isShowingSettings by remember { mutableStateOf(false) }
+    val isGlass by rememberGlass()
+    val isDark = isSystemInDarkTheme()
+    val colors = MaterialTheme.colorScheme
+    // Frosted like the PC's shade panels with Transparency and blur on. No shadow on the glass: under
+    // a see through panel it would darken the blurred screen; a thin edge keeps the panel apart.
+    val frost =
+        if (isGlass) Modifier.glass(glassColor(LocalContext.current, isDark), PANEL_CORNER_RADIUS) else Modifier
+    val cardColor = if (isGlass) colors.onSurface.copy(alpha = GLASS_CARD_ALPHA) else colors.surfaceContainerHighest
+    val edge = colors.onSurface.copy(alpha = if (isDark) 0.08f else 0.06f)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(PANEL_CORNER_RADIUS),
+        color = if (isGlass) Color.Transparent else colors.surfaceContainer,
+        contentColor = colors.onSurface,
         tonalElevation = 3.dp,
         // In its own desktop window the window manager draws the shadow, around the whole window.
-        shadowElevation = if (isFillingWindow) 0.dp else 8.dp,
-        modifier = if (isFillingWindow) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        shadowElevation = if (isFillingWindow || isGlass) 0.dp else 8.dp,
+        border = if (isGlass) BorderStroke(1.dp, edge) else null,
+        modifier = (if (isFillingWindow) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(frost),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Header(
@@ -84,7 +104,7 @@ fun PanelScreen(
             when {
                 isShowingSettings -> SettingsPage(limit = limit, onLimitChange = onLimitChange)
                 entries.isEmpty() -> EmptyPage()
-                else -> HistoryList(store, entries, onCopy, onRemove)
+                else -> HistoryList(store, entries, cardColor, onCopy, onRemove)
             }
         }
     }
@@ -139,6 +159,7 @@ private fun EmptyPage() {
 private fun HistoryList(
     store: HistoryStore,
     entries: List<ClipEntry>,
+    cardColor: Color,
     onCopy: (ClipEntry) -> Unit,
     onRemove: (Long) -> Unit,
 ) {
@@ -147,16 +168,23 @@ private fun HistoryList(
         modifier = Modifier.heightIn(max = 560.dp).padding(top = 4.dp),
     ) {
         items(entries, key = { it.id }) { entry ->
-            EntryCard(store, entry, onCopy = { onCopy(entry) }, onRemove = { onRemove(entry.id) })
+            EntryCard(store, entry, cardColor, onCopy = { onCopy(entry) }, onRemove = { onRemove(entry.id) })
         }
     }
 }
 
 @Composable
-private fun EntryCard(store: HistoryStore, entry: ClipEntry, onCopy: () -> Unit, onRemove: () -> Unit) {
+private fun EntryCard(
+    store: HistoryStore,
+    entry: ClipEntry,
+    color: Color,
+    onCopy: () -> Unit,
+    onRemove: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = color,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCopy),
     ) {
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
