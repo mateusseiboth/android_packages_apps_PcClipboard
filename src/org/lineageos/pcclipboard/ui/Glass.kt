@@ -91,16 +91,19 @@ private fun isGlass(context: Context): Boolean =
 /**
  * Draws [color] behind the element in a rounded rectangle of [cornerRadius], with only the screen
  * behind that rectangle blurred: a background blur region of the window (BackgroundBlurDrawable).
+ * The blur is as opaque as [alpha]: it follows the panel's fade, which the window's blur region
+ * does not get from the layer the panel is drawn in.
  */
 @Composable
-fun Modifier.glass(color: Color, cornerRadius: Dp): Modifier {
+fun Modifier.glass(color: Color, cornerRadius: Dp, alpha: () -> Float = { 1f }): Modifier {
     val view = LocalView.current
     val blur = remember(view) { GlassBlur(view) }
     DisposableEffect(blur) { onDispose { blur.release() } }
     val blurPx = with(LocalDensity.current) { BLUR_RADIUS.roundToPx() }
     return drawBehind {
         val radius = min(cornerRadius.toPx(), size.minDimension / 2f)
-        blur.draw(drawContext.canvas.nativeCanvas, size.width.roundToInt(), size.height.roundToInt(), radius, blurPx)
+        val canvas = drawContext.canvas.nativeCanvas
+        blur.draw(canvas, size.width.roundToInt(), size.height.roundToInt(), radius, blurPx, alpha())
         drawRoundRect(color = color, cornerRadius = CornerRadius(radius))
     }
 }
@@ -113,12 +116,13 @@ fun Modifier.glass(color: Color, cornerRadius: Dp): Modifier {
 private class GlassBlur(private val view: View) {
     private var drawable: BackgroundBlurDrawable? = view.viewRootImpl?.createBackgroundBlurDrawable()
 
-    fun draw(canvas: Canvas, width: Int, height: Int, cornerRadius: Float, blurPx: Int) {
+    fun draw(canvas: Canvas, width: Int, height: Int, cornerRadius: Float, blurPx: Int, alpha: Float) {
         val blur = drawable ?: view.viewRootImpl?.createBackgroundBlurDrawable()?.also { drawable = it }
         blur ?: return
         blur.setVisible(true, false)
         blur.setBlurRadius(blurPx)
         blur.setCornerRadius(cornerRadius)
+        blur.alpha = (alpha.coerceIn(0f, 1f) * OPAQUE).roundToInt()
         blur.setBounds(0, 0, width, height)
         blur.draw(canvas)
     }
@@ -126,5 +130,9 @@ private class GlassBlur(private val view: View) {
     fun release() {
         drawable?.setVisible(false, false)
         drawable = null
+    }
+
+    private companion object {
+        const val OPAQUE = 255
     }
 }

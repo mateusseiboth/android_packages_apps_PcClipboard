@@ -37,6 +37,11 @@ from the desktop status bar.
   System > Taskbar, `pc_ui_blur`) it is frosted like the PC's shade panels: the palette's secondary tone,
   translucent, with only the screen behind the panel blurred (`ui/Glass.kt`, a blur region of the window).
   Reduce blur effects, battery saver and the thermal state turn it back to the solid panel.
+- **Opening and closing.** The panel moves out of the bar it opens from while it fades in: down from the
+  top bar, up from the single bar. It goes back the same way before it closes. The duration, curve and
+  distance are the PC's other panels' (`PanelMotion`; SystemUI's `PcPanelMotion`, Launcher3's desktop
+  Start menu). The window itself has no animation: SystemUI opens the panel's task with none and the
+  panel closes with none, since the default one slid the whole panel across the screen, under the bars.
 
 ## Tests
 

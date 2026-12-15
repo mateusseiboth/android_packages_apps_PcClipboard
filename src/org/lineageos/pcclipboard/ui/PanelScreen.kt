@@ -3,6 +3,9 @@ package org.lineageos.pcclipboard.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -40,8 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +67,25 @@ private val PANEL_CORNER_RADIUS = 20.dp
 /** The cards on the frosted panel: the text color, see through, as the pills on SystemUI's frosted bars. */
 private const val GLASS_CARD_ALPHA = 0x14 / 255f
 
+/**
+ * How the panel opens from its bar and closes back into it, like the PC's other panels: SystemUI's
+ * PcPanelMotion (frameworks/base ToQuickActionsTransition.kt, the notification and quick settings
+ * panels' duration and curve) and Launcher3's Start menu on the desktop. Change them together.
+ */
+object PanelMotion {
+    const val DURATION_MS = 300
+
+    /** How far from its place the panel starts, toward the bar, and fully see through. */
+    val DISTANCE = 48.dp
+
+    val spec: AnimationSpec<Float> = tween(DURATION_MS, easing = FastOutSlowInEasing)
+
+    /** [PanelScreen]'s barSide: the bar is above the panel (the top bar), below it (the single bar), or none. */
+    const val BAR_ABOVE = -1f
+    const val BAR_BELOW = 1f
+    const val NO_BAR = 0f
+}
+
 @Composable
 fun PanelScreen(
     store: HistoryStore,
@@ -70,6 +94,8 @@ fun PanelScreen(
     onClear: () -> Unit,
     onLimitChange: (Int) -> Unit,
     isFillingWindow: Boolean = false,
+    shown: () -> Float = { 1f },
+    barSide: Float = PanelMotion.NO_BAR,
 ) {
     val entries by store.entries.collectAsStateWithLifecycle()
     val limit by store.limit.collectAsStateWithLifecycle()
@@ -80,9 +106,17 @@ fun PanelScreen(
     // Frosted like the PC's shade panels with Transparency and blur on. No shadow on the glass: under
     // a see through panel it would darken the blurred screen; a thin edge keeps the panel apart.
     val frost =
-        if (isGlass) Modifier.glass(glassColor(LocalContext.current, isDark), PANEL_CORNER_RADIUS) else Modifier
+        if (isGlass) Modifier.glass(glassColor(LocalContext.current, isDark), PANEL_CORNER_RADIUS, shown) else Modifier
     val cardColor = if (isGlass) colors.onSurface.copy(alpha = GLASS_CARD_ALPHA) else colors.surfaceContainerHighest
     val edge = colors.onSurface.copy(alpha = if (isDark) 0.08f else 0.06f)
+    // Out of the bar while it fades in ([shown] going from 0 to 1), and back as it closes.
+    val distancePx = with(LocalDensity.current) { PanelMotion.DISTANCE.toPx() }
+    val motion =
+        Modifier.graphicsLayer {
+            val progress = shown()
+            alpha = progress
+            translationY = (1f - progress) * barSide * distancePx
+        }
 
     Surface(
         shape = RoundedCornerShape(PANEL_CORNER_RADIUS),
@@ -92,7 +126,7 @@ fun PanelScreen(
         // In its own desktop window the window manager draws the shadow, around the whole window.
         shadowElevation = if (isFillingWindow || isGlass) 0.dp else 8.dp,
         border = if (isGlass) BorderStroke(1.dp, edge) else null,
-        modifier = (if (isFillingWindow) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(frost),
+        modifier = (if (isFillingWindow) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(motion).then(frost),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Header(

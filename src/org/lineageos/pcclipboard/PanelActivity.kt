@@ -10,8 +10,14 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.lineageos.pcclipboard.ui.PanelMotion
 import org.lineageos.pcclipboard.ui.PanelScreen
 import org.lineageos.pcclipboard.ui.PcClipboardTheme
 
@@ -19,15 +25,31 @@ import org.lineageos.pcclipboard.ui.PcClipboardTheme
 class PanelActivity : ComponentActivity() {
     private val store by lazy { HistoryStore.get(this) }
 
+    /** Whether the panel is out of its bar: it moves out when it opens and back in before it finishes. */
+    private val isShown = mutableStateOf(false)
+    private var isHiding = false
+
+    /** Where the bar the panel opens from is ([PanelMotion]), set when the window is placed. */
+    private var barSide = PanelMotion.NO_BAR
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // No transition in or out: the system bars redrew with each one.
+        // No window transition in or out: the panel moves by itself (PanelMotion). SystemUI opens its
+        // task with no animation too (ClipboardHistoryChip).
         overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
         overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         registerReceiver(closeReceiver, IntentFilter(ACTION_CLOSE_PANEL), STATUS_BAR_SERVICE, null, RECEIVER_EXPORTED)
         placeByStatusBarButton()
         setContent {
             PcClipboardTheme {
+                val shown by
+                    animateFloatAsState(
+                        targetValue = if (isShown.value) 1f else 0f,
+                        animationSpec = PanelMotion.spec,
+                        label = "panel",
+                        finishedListener = { if (it == 0f && isHiding) finishNow() },
+                    )
+                LaunchedEffect(Unit) { isShown.value = true }
                 PanelScreen(
                     store = store,
                     onCopy = ::copyAndClose,
@@ -35,9 +57,38 @@ class PanelActivity : ComponentActivity() {
                     onClear = { lifecycleScope.launch { store.clear() } },
                     onLimitChange = { limit -> lifecycleScope.launch { store.setLimit(limit) } },
                     isFillingWindow = isInMultiWindowMode,
+                    shown = { shown },
+                    barSide = barSide,
                 )
             }
         }
+    }
+
+    /**
+     * Every close (the button, a click outside, Esc, a copy) first moves the panel back into its bar.
+     * The motion runs on the window's frames, which stop while it is out of sight: then the activity
+     * finishes right away, and it never waits longer than the motion.
+     */
+    override fun finish() {
+        if (isHiding) return
+        isHiding = true
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            finishNow()
+            return
+        }
+        isShown.value = false
+        window.decorView.postDelayed(::finishNow, PanelMotion.DURATION_MS + HIDE_GRACE_MS)
+    }
+
+    /**
+     * Finishes with no window animation: the panel is already back in its bar. The override reaches
+     * the task's close because SystemUI started the task with a task animation of its own (none).
+     */
+    @Suppress("DEPRECATION")
+    private fun finishNow() {
+        if (isFinishing) return
+        super.finish()
+        overridePendingTransition(0, 0)
     }
 
     /** The status bar's button while the panel shows: closes it, and answers so the button does not open it again. */
@@ -78,6 +129,9 @@ class PanelActivity : ComponentActivity() {
 
     companion object {
         private const val CLOSE_DELAY_MS = 300L
+
+        /** How much longer than the closing motion the panel waits for it before it finishes anyway. */
+        private const val HIDE_GRACE_MS = 200L
         private const val MARGIN_DP = 8
         private const val WIDTH_DP = 400
 
@@ -115,6 +169,7 @@ class PanelActivity : ComponentActivity() {
         val anchorBottom = intent.getIntExtra(EXTRA_ANCHOR_BOTTOM, 0)
         val anchorTop = intent.getIntExtra(EXTRA_ANCHOR_TOP, -1)
         val isAboveBar = anchorTop >= 0
+        barSide = if (isAboveBar) PanelMotion.BAR_BELOW else PanelMotion.BAR_ABOVE
         // With BOTTOM gravity, y is the distance from the screen's bottom edge.
         val screenHeight = windowManager.maximumWindowMetrics.bounds.height()
         window.setGravity((if (isAboveBar) Gravity.BOTTOM else Gravity.TOP) or Gravity.START)
