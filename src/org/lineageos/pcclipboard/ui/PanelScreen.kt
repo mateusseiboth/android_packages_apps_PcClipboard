@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -93,7 +92,6 @@ fun PanelScreen(
     onRemove: (Long) -> Unit,
     onClear: () -> Unit,
     onLimitChange: (Int) -> Unit,
-    isFillingWindow: Boolean = false,
     shown: () -> Float = { 1f },
     barSide: Float = PanelMotion.NO_BAR,
 ) {
@@ -123,10 +121,9 @@ fun PanelScreen(
         color = if (isGlass) Color.Transparent else colors.surfaceContainer,
         contentColor = colors.onSurface,
         tonalElevation = 3.dp,
-        // In its own desktop window the window manager draws the shadow, around the whole window.
-        shadowElevation = if (isFillingWindow || isGlass) 0.dp else 8.dp,
+        shadowElevation = if (isGlass) 0.dp else 8.dp,
         border = if (isGlass) BorderStroke(1.dp, edge) else null,
-        modifier = (if (isFillingWindow) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(motion).then(frost),
+        modifier = Modifier.fillMaxWidth().then(motion).then(frost),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Header(

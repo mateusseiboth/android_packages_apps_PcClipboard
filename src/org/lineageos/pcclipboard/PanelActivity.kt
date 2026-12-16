@@ -1,187 +1,266 @@
 package org.lineageos.pcclipboard
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.view.Display
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.launch
 import org.lineageos.pcclipboard.ui.PanelMotion
 import org.lineageos.pcclipboard.ui.PanelScreen
 import org.lineageos.pcclipboard.ui.PcClipboardTheme
 
-/** The history next to the status bar's clipboard button: under it, or above it with the single bar at the bottom. */
-class PanelActivity : ComponentActivity() {
-    private val store by lazy { HistoryStore.get(this) }
+/**
+ * The history next to the status bar's clipboard button: under it, or above it with the single bar
+ * at the bottom. [ClipboardHistoryService] shows it when SystemUI's button asks.
+ *
+ * A window of its own over the apps (an application overlay, under the bars), not an activity: an
+ * activity's task became the focused one, so the window in front lost the focus, its title bar went
+ * inactive, and a maximized window's bar let go of the edge until the panel closed (#346). Like
+ * SystemUI's popups it leaves the focus where it is, and takes the keyboard only once it is clicked
+ * (Esc then closes it).
+ */
+class PanelWindow(
+    service: Context,
+    displayId: Int,
+    private val anchors: Bundle,
+    private val onClosed: (PanelWindow) -> Unit,
+) {
+    private val context: Context =
+        service.createWindowContext(findDisplay(service, displayId), TYPE, null)
+    private val windowManager = context.getSystemService(WindowManager::class.java)
+    private val store = HistoryStore.get(context)
+    private val owner = PanelOwner()
 
-    /** Whether the panel is out of its bar: it moves out when it opens and back in before it finishes. */
+    /** Whether the panel is out of its bar: it moves out when it opens and back in before it goes. */
     private val isShown = mutableStateOf(false)
     private var isHiding = false
+    private var isRemoved = false
 
-    /** Where the bar the panel opens from is ([PanelMotion]), set when the window is placed. */
-    private var barSide = PanelMotion.NO_BAR
+    /** Where the bar the panel opens from is ([PanelMotion]). */
+    private val barSide =
+        if (anchors.getInt(EXTRA_ANCHOR_TOP, -1) >= 0) PanelMotion.BAR_BELOW else PanelMotion.BAR_ABOVE
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        // No window transition in or out: the panel moves by itself (PanelMotion). SystemUI opens its
-        // task with no animation too (ClipboardHistoryChip).
-        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
-        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-        registerReceiver(closeReceiver, IntentFilter(ACTION_CLOSE_PANEL), STATUS_BAR_SERVICE, null, RECEIVER_EXPORTED)
-        placeByStatusBarButton()
-        setContent {
-            PcClipboardTheme {
-                val shown by
-                    animateFloatAsState(
-                        targetValue = if (isShown.value) 1f else 0f,
-                        animationSpec = PanelMotion.spec,
-                        label = "panel",
-                        finishedListener = { if (it == 0f && isHiding) finishNow() },
-                    )
-                LaunchedEffect(Unit) { isShown.value = true }
-                PanelScreen(
-                    store = store,
-                    onCopy = ::copyAndClose,
-                    onRemove = { id -> lifecycleScope.launch { store.remove(id) } },
-                    onClear = { lifecycleScope.launch { store.clear() } },
-                    onLimitChange = { limit -> lifecycleScope.launch { store.setLimit(limit) } },
-                    isFillingWindow = isInMultiWindowMode,
-                    shown = { shown },
-                    barSide = barSide,
-                )
-            }
-        }
+    private val params = buildLayoutParams()
+    private val view = PanelView()
+    private val onBack = OnBackInvokedCallback { close() }
+
+    fun show() {
+        owner.start()
+        view.setViewTreeLifecycleOwner(owner)
+        view.setViewTreeSavedStateRegistryOwner(owner)
+        windowManager.addView(view, params)
+        view.findOnBackInvokedDispatcher()
+            ?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, onBack)
     }
 
     /**
      * Every close (the button, a click outside, Esc, a copy) first moves the panel back into its bar.
-     * The motion runs on the window's frames, which stop while it is out of sight: then the activity
-     * finishes right away, and it never waits longer than the motion.
+     * The motion runs on the window's frames, which stop while it is out of sight: it never waits
+     * longer than the motion.
      */
-    override fun finish() {
+    fun close() {
         if (isHiding) return
         isHiding = true
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            finishNow()
-            return
-        }
         isShown.value = false
-        window.decorView.postDelayed(::finishNow, PanelMotion.DURATION_MS + HIDE_GRACE_MS)
+        view.postDelayed(::remove, PanelMotion.DURATION_MS + HIDE_GRACE_MS)
     }
 
-    /**
-     * Finishes with no window animation: the panel is already back in its bar. The override reaches
-     * the task's close because SystemUI started the task with a task animation of its own (none).
-     */
-    @Suppress("DEPRECATION")
-    private fun finishNow() {
-        if (isFinishing) return
-        super.finish()
-        overridePendingTransition(0, 0)
+    /** Takes the window away now, without the motion. */
+    fun remove() {
+        if (isRemoved) return
+        isRemoved = true
+        isHiding = true
+        view.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(onBack)
+        windowManager.removeViewImmediate(view)
+        owner.destroy()
+        onClosed(this)
     }
 
-    /** The status bar's button while the panel shows: closes it, and answers so the button does not open it again. */
-    private val closeReceiver =
-        object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                resultCode = RESULT_OK
-                finish()
-            }
-        }
+    private val hasKeyboard: Boolean
+        get() = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
 
-    override fun onDestroy() {
-        unregisterReceiver(closeReceiver)
-        super.onDestroy()
-    }
-
-    /**
-     * Like the other status bar panels, it closes when something else gets the focus. A little
-     * later: when that click was on the clipboard button, the button's start arrives meanwhile
-     * ([onNewIntent]) and closes the panel instead of opening it again.
-     */
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) window.decorView.postDelayed(::finish, CLOSE_DELAY_MS)
-    }
-
-    /** The clipboard button again while the panel shows: it closes, as a toggle. */
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        finish()
+    /** The keyboard comes to the panel once it is clicked: the app in front keeps it until then. */
+    private fun takeKeyboard() {
+        if (hasKeyboard || isRemoved) return
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        windowManager.updateViewLayout(view, params)
     }
 
     private fun copyAndClose(entry: ClipEntry) {
-        ClipCopier.copy(this, entry)
-        Toast.makeText(applicationContext, R.string.copied, Toast.LENGTH_SHORT).show()
-        finish()
+        ClipCopier.copy(context, entry)
+        Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+        close()
+    }
+
+    @Composable
+    private fun Panel() {
+        PcClipboardTheme {
+            val shown by
+                animateFloatAsState(
+                    targetValue = if (isShown.value) 1f else 0f,
+                    animationSpec = PanelMotion.spec,
+                    label = "panel",
+                    finishedListener = { if (it == 0f && isHiding) remove() },
+                )
+            LaunchedEffect(Unit) { isShown.value = true }
+            PanelScreen(
+                store = store,
+                onCopy = ::copyAndClose,
+                onRemove = { id -> owner.lifecycleScope.launch { store.remove(id) } },
+                onClear = { owner.lifecycleScope.launch { store.clear() } },
+                onLimitChange = { limit -> owner.lifecycleScope.launch { store.setLimit(limit) } },
+                shown = { shown },
+                barSide = barSide,
+            )
+        }
+    }
+
+    /**
+     * At the status bar's button (ClipboardHistoryChip gives its bounds): its right edge on the
+     * button's, under the top bar, or above the single bar at the bottom of the screen (#124).
+     * Without them, at the top end.
+     */
+    private fun buildLayoutParams(): WindowManager.LayoutParams {
+        val density = context.resources.displayMetrics.density
+        val margin = (MARGIN_DP * density).toInt()
+        val width = (WIDTH_DP * density).toInt()
+        val screen = windowManager.maximumWindowMetrics.bounds
+        val anchorRight = anchors.getInt(EXTRA_ANCHOR_RIGHT, screen.width() - margin)
+        val anchorBottom = anchors.getInt(EXTRA_ANCHOR_BOTTOM, 0)
+        val anchorTop = anchors.getInt(EXTRA_ANCHOR_TOP, -1)
+        val isAboveBar = anchorTop >= 0
+        return WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                TYPE,
+                FLAGS,
+                PixelFormat.TRANSLUCENT,
+            )
+            .apply {
+                title = "PcClipboard"
+                // The system's own overlay (SYSTEM_APPLICATION_OVERLAY): no "displaying over other
+                // apps" notification, and not hidden with the other apps' overlays.
+                setSystemApplicationOverlay(true)
+                // With BOTTOM gravity, y is the distance from the screen's bottom edge.
+                gravity = (if (isAboveBar) Gravity.BOTTOM else Gravity.TOP) or Gravity.START
+                // Display coordinates: the window manager does not push it off the system bars.
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                // The panel moves by itself (PanelMotion): the window has no animation.
+                windowAnimations = 0
+                x = (anchorRight - width).coerceIn(margin, maxOf(margin, screen.width() - width - margin))
+                y = if (isAboveBar) screen.height() - anchorTop + margin / 2 else anchorBottom + margin / 2
+            }
+    }
+
+    /** The panel's window: closes on a click outside it, and on Esc once it has the keyboard. */
+    private inner class PanelView : AbstractComposeView(context) {
+        @Composable
+        override fun Content() = Panel()
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE -> {
+                    close()
+                    return true
+                }
+                MotionEvent.ACTION_DOWN -> takeKeyboard()
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode !in CLOSE_KEYS) return super.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_UP) close()
+            return true
+        }
+
+        /** Like the other bar popups, it closes once the keyboard it took goes somewhere else. */
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            if (!hasWindowFocus && hasKeyboard) close()
+        }
+    }
+
+    /** What Compose needs from a window that belongs to no activity. */
+    private class PanelOwner : SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val savedState = SavedStateRegistryController.create(this)
+
+        override val lifecycle: Lifecycle
+            get() = registry
+
+        override val savedStateRegistry: SavedStateRegistry
+            get() = savedState.savedStateRegistry
+
+        fun start() {
+            savedState.performRestore(null)
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        fun destroy() {
+            registry.currentState = Lifecycle.State.DESTROYED
+        }
     }
 
     companion object {
-        private const val CLOSE_DELAY_MS = 300L
+        /** Over the apps and under the bars, so it comes out from under its bar. */
+        private const val TYPE = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
-        /** How much longer than the closing motion the panel waits for it before it finishes anyway. */
+        /**
+         * Not focusable until clicked ([takeKeyboard]), and told about every click outside it, which
+         * goes on to the window under it.
+         */
+        private const val FLAGS =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+        /** Esc, and Back where the back callback does not take it. */
+        private val CLOSE_KEYS = setOf(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK)
+
+        /** How much longer than the closing motion the panel waits for it before it goes anyway. */
         private const val HIDE_GRACE_MS = 200L
         private const val MARGIN_DP = 8
         private const val WIDTH_DP = 400
 
         /**
-         * The clipboard button's right edge, and the status bar's bottom or, for the single bar at the
-         * bottom of the screen, its top (SystemUI's ClipboardHistoryChip), in screen pixels.
+         * What SystemUI's ClipboardHistoryChip sends: the display, the clipboard button's right edge,
+         * and the status bar's bottom or, for the single bar at the bottom of the screen, its top, in
+         * screen pixels. ClipboardHistoryChip keeps a copy of these names.
          */
+        const val EXTRA_DISPLAY_ID = "display_id"
         const val EXTRA_ANCHOR_RIGHT = "anchor_right"
         const val EXTRA_ANCHOR_BOTTOM = "anchor_bottom"
         const val EXTRA_ANCHOR_TOP = "anchor_top"
-        const val ACTION_CLOSE_PANEL = "org.lineageos.pcclipboard.action.CLOSE_PANEL"
-        private const val STATUS_BAR_SERVICE = "android.permission.STATUS_BAR_SERVICE"
-    }
 
-    /**
-     * On the desktop the status bar opens the panel as a window already under its button
-     * (ClipboardHistoryChip gives its bounds), and the panel fills it. Elsewhere it places itself at
-     * the button: under the status bar, or above the single bar (#124). Started some other way, at the
-     * top end.
-     */
-    private fun placeByStatusBarButton() {
-        if (isInMultiWindowMode) {
-            window.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-            )
-            return
+        private fun findDisplay(context: Context, displayId: Int): Display {
+            val displays = context.getSystemService(DisplayManager::class.java)
+            return displays.getDisplay(displayId) ?: displays.getDisplay(Display.DEFAULT_DISPLAY)
         }
-        val metrics = resources.displayMetrics
-        val margin = (MARGIN_DP * metrics.density).toInt()
-        val width = (WIDTH_DP * metrics.density).toInt()
-        // The status bar's button gives its right edge and the bar's bottom, in display pixels; without
-        // them (started some other way) the panel goes to the top end.
-        val anchorRight = intent.getIntExtra(EXTRA_ANCHOR_RIGHT, metrics.widthPixels - margin)
-        val anchorBottom = intent.getIntExtra(EXTRA_ANCHOR_BOTTOM, 0)
-        val anchorTop = intent.getIntExtra(EXTRA_ANCHOR_TOP, -1)
-        val isAboveBar = anchorTop >= 0
-        barSide = if (isAboveBar) PanelMotion.BAR_BELOW else PanelMotion.BAR_ABOVE
-        // With BOTTOM gravity, y is the distance from the screen's bottom edge.
-        val screenHeight = windowManager.maximumWindowMetrics.bounds.height()
-        window.setGravity((if (isAboveBar) Gravity.BOTTOM else Gravity.TOP) or Gravity.START)
-        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-        window.attributes =
-            window.attributes.apply {
-                // Display coordinates: the window manager does not push it below the system bars.
-                fitInsetsTypes = 0
-                x = (anchorRight - width).coerceIn(margin, maxOf(margin, metrics.widthPixels - width - margin))
-                y = if (isAboveBar) screenHeight - anchorTop + margin / 2 else anchorBottom + margin / 2
-                this.width = width
-                height = WindowManager.LayoutParams.WRAP_CONTENT
-            }
     }
 }

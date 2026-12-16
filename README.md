@@ -25,23 +25,28 @@ from the desktop status bar.
   signature permissions: the app is platform signed (system_ext).
 - **Kept running by SystemUI.** The desktop status bar (frameworks/base `pc`,
   `ClipboardHistoryChip`) binds the service in the user on screen while it shows, so it runs as long as
-  the desktop does, with no notification of its own. Its button opens `PanelActivity` in that user, on
-  the display it was clicked on. The service only accepts callers with `INTERACT_ACROSS_USERS`.
+  the desktop does, with no notification of its own. Its button opens and closes the panel through that
+  binding (a one way call, `PanelToggle`), on the display it was clicked on. The service only accepts
+  callers with `INTERACT_ACROSS_USERS`.
 - **History.** `HistoryStore`: newest first in `files/history.json`, images copied into `files/images`
   (the app that copied them may not keep them, and its link may expire). Texts keep 100 000 characters
   at most and images 32 MB. Each user has their own history, since each user has their own clipboard.
 - **Copy back.** Texts go back as plain text; images as a `content://` link from the app's
   `FileProvider`, which the clipboard lets the pasting app read.
-- **Panel.** A floating window (dialog theme, no caption) at the top end of the screen, under the status
-  bar, in the system's wallpaper colors (Material 3, Compose). With Transparency and blur on (Settings >
-  System > Taskbar, `pc_ui_blur`) it is frosted like the PC's shade panels: the palette's secondary tone,
-  translucent, with only the screen behind the panel blurred (`ui/Glass.kt`, a blur region of the window).
-  Reduce blur effects, battery saver and the thermal state turn it back to the solid panel.
+- **Panel.** `PanelWindow`, a window over the apps and under the bars (an application overlay of the
+  system, `SYSTEM_APPLICATION_OVERLAY`), at the button: under the top bar, or above the single bar. It
+  is not an activity, so the window in front keeps the focus and its title bar stays active, as with the
+  bar's other popups (#346). It takes the keyboard only once it is clicked (Esc then closes it), and
+  closes on a click outside it. In the system's wallpaper colors (Material 3, Compose). With
+  Transparency and blur on (Settings > System > Taskbar, `pc_ui_blur`) it is frosted like the PC's shade
+  panels: the palette's secondary tone, translucent, with only the screen behind the panel blurred
+  (`ui/Glass.kt`, a blur region of the window). Reduce blur effects, battery saver and the thermal state
+  turn it back to the solid panel. The class lives in `PanelActivity.kt`, the file of the activity it
+  replaced.
 - **Opening and closing.** The panel moves out of the bar it opens from while it fades in: down from the
   top bar, up from the single bar. It goes back the same way before it closes. The duration, curve and
   distance are the PC's other panels' (`PanelMotion`; SystemUI's `PcPanelMotion`, Launcher3's desktop
-  Start menu). The window itself has no animation: SystemUI opens the panel's task with none and the
-  panel closes with none, since the default one slid the whole panel across the screen, under the bars.
+  Start menu). The window itself has no animation.
 
 ## Tests
 

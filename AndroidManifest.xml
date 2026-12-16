@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND" />
     <!-- No "PcClipboard pasted from your clipboard" toast on every copy. -->
     <uses-permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION" />
+    <!-- The panel: a window over the apps that is no activity (PanelWindow), with no "displaying
+         over other apps" notification, and not hidden where other apps' overlays are. -->
+    <uses-permission android:name="android.permission.SYSTEM_APPLICATION_OVERLAY" />
 
     <application
         android:label="@string/app_name"
@@ -14,22 +17,12 @@
         android:allowBackup="false"
         android:theme="@style/Theme.PcClipboard">
 
-        <!-- SystemUI binds it in the person's user for as long as the desktop status bar shows. -->
+        <!-- SystemUI binds it in the person's user for as long as the desktop status bar shows; its
+             clipboard button opens the panel through the binding. -->
         <service
             android:name=".ClipboardHistoryService"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS" />
-
-        <!-- The panel under the status bar's clipboard button. -->
-        <activity
-            android:name=".PanelActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:noHistory="true"
-            android:theme="@style/Theme.PcClipboard.Panel"
-            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
 
         <!-- Images copied back to the clipboard: other apps read them through it. -->
         <provider
