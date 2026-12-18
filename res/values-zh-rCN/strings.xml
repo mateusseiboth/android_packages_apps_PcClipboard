@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">剪贴板</string>
+    <string name="panel_title">剪贴板</string>
+    <string name="clear_all">全部清空</string>
+    <string name="settings">设置</string>
+    <string name="back">返回</string>
+    <string name="remove">移除</string>
+    <string name="empty_title">尚未复制任何内容</string>
+    <string name="empty_hint">复制文本或图片后，内容会显示在这里。</string>
+    <string name="copied">已复制，按 Ctrl+V 粘贴。</string>
+    <string name="history_size">历史记录上限</string>
+    <string name="history_size_hint">历史记录已满时，会自动移除最早的项目。</string>
+    <string name="history_size_items">%1$d 项</string>
+    <string name="image">图片</string>
+</resources>
