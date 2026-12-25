@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Буфер обмена</string>
+    <string name="panel_title">Буфер обмена</string>
+    <string name="clear_all">Очистить всё</string>
+    <string name="settings">Настройки</string>
+    <string name="back">Назад</string>
+    <string name="remove">Удалить</string>
+    <string name="empty_title">Пока ничего не скопировано</string>
+    <string name="empty_hint">Скопируйте текст или изображение, и оно появится здесь.</string>
+    <string name="copied">Скопировано. Вставьте нажатием Ctrl+V.</string>
+    <string name="history_size">Размер истории</string>
+    <string name="history_size_hint">Старые объекты удаляются, когда история заполнена.</string>
+    <string name="history_size_items">Объектов: %1$d</string>
+    <string name="image">Изображение</string>
+</resources>
