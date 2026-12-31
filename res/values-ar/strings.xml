@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الحافظة</string>
+    <string name="panel_title">الحافظة</string>
+    <string name="clear_all">مسح الكل</string>
+    <string name="settings">الإعدادات</string>
+    <string name="back">رجوع</string>
+    <string name="remove">إزالة</string>
+    <string name="empty_title">لم يتم نسخ أي شيء بعد</string>
+    <string name="empty_hint">انسخ نصاً أو صورة وستظهر هنا.</string>
+    <string name="copied">تم النسخ. الصقه باستخدام Ctrl+V.</string>
+    <string name="history_size">حجم السجل</string>
+    <string name="history_size_hint">تُزال العناصر الأقدم عندما يمتلئ السجل.</string>
+    <string name="history_size_items">%1$d عناصر</string>
+    <string name="image">صورة</string>
+</resources>
